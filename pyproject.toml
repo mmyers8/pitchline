@@ -1,7 +1,7 @@
 [project]
 name = "pitchline"
 version = "0.1.0"
-description = "Add your description here"
+description = "Production ML platform for MLB Statcast pitch data"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
