@@ -42,3 +42,12 @@ def test_fetch_keeps_regular_season_only(monkeypatch):
     from pitchline.ingest.statcast import fetch
 
     assert list(fetch("2025-03-20", "2025-04-02")["game_type"]) == ["R", "R"]
+
+
+def test_mixed_types_across_days_still_read(tmp_path):
+    day1 = fake_pitches().iloc[:2].assign(bat_speed=[70, 71])
+    day2 = fake_pitches().iloc[2:].assign(bat_speed=[56.7])
+    save(day1, raw_dir=tmp_path)
+    save(day2, raw_dir=tmp_path)
+    df = pd.read_parquet(tmp_path)
+    assert sorted(df["bat_speed"]) == [56.7, 70.0, 71.0]

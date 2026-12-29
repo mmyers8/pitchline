@@ -1,6 +1,7 @@
 """Pull Statcast pitch data and save it as Parquet, one folder per game date."""
 
 from __future__ import annotations
+from pitchline.ingest.checks import validate
 
 import argparse
 from pathlib import Path
@@ -21,9 +22,32 @@ def fetch(start: str, end: str) -> pd.DataFrame:
     return df
 
 
+# Whole-number ID and count columns. Every other number is stored as a decimal,
+# so a column never flips between integer and decimal from one day to the next.
+INT_COLUMNS = [
+    "game_pk",
+    "at_bat_number",
+    "pitch_number",
+    "pitcher",
+    "batter",
+    "balls",
+    "strikes",
+    "outs_when_up",
+    "inning",
+]
+
+
+def standardize_types(df: pd.DataFrame) -> pd.DataFrame:
+    """Give every numeric column the same type in every file."""
+    df = df.copy()
+    for col in df.select_dtypes("number").columns:
+        df[col] = df[col].astype("Int64" if col in INT_COLUMNS else "float64")
+    return df
+
+
 def save(df: pd.DataFrame, raw_dir: Path = RAW_DIR) -> list[Path]:
     """Write one Parquet file per game date. Re-running a date replaces it."""
-    df = df.copy()
+    df = standardize_types(df)
     df["game_date"] = pd.to_datetime(df["game_date"]).dt.date.astype(str)
     written = []
     for day, part in df.groupby("game_date"):
@@ -41,7 +65,7 @@ def main() -> None:
     parser.add_argument("--end", required=True, help="last date, YYYY-MM-DD")
     args = parser.parse_args()
 
-    df = fetch(args.start, args.end)
+    df = validate(fetch(args.start, args.end))
     paths = save(df)
     print(f"Saved {len(df):,} pitches across {len(paths)} game dates to {RAW_DIR}/")
 
