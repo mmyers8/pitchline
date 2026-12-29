@@ -17,9 +17,11 @@ def load(raw_dir: Path = Path("data/raw/statcast"), db_path: Path = DB_PATH) -> 
         """,
         [str(raw_dir / "*" / "*.parquet")],
     )
-    n = con.execute("SELECT count(*) FROM pitches").fetchone()[0]
+    row = con.execute("SELECT count(*) FROM pitches").fetchone()
     con.close()
-    return n
+    if row is None:
+        raise RuntimeError("count query returned nothing")
+    return int(row[0])
 
 
 if __name__ == "__main__":
