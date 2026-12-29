@@ -3,6 +3,7 @@
 import calendar
 import sys
 
+from pitchline.ingest.checks import validate
 from pitchline.ingest.statcast import fetch, save
 
 
@@ -10,7 +11,7 @@ def backfill(season: int) -> None:
     for month in range(3, 11):  # March through October
         last_day = calendar.monthrange(season, month)[1]
         start, end = f"{season}-{month:02d}-01", f"{season}-{month:02d}-{last_day}"
-        df = fetch(start, end)
+        df = validate(fetch(start, end))
         if df.empty:
             print(f"{start} to {end}: no regular-season games, skipped")
             continue

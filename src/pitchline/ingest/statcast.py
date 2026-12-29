@@ -1,12 +1,13 @@
 """Pull Statcast pitch data and save it as Parquet, one folder per game date."""
 
 from __future__ import annotations
-from pitchline.ingest.checks import validate
 
 import argparse
 from pathlib import Path
 
 import pandas as pd
+
+from pitchline.ingest.checks import validate
 
 RAW_DIR = Path("data/raw/statcast")
 
