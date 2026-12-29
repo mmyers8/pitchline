@@ -26,3 +26,11 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.8",
 ]
+
+[tool.ruff.lint]
+extend-select = [
+    "B",    # likely bugs (flake8-bugbear), e.g. mutable default arguments
+    "I",    # import sorting, the I001 error you hit earlier
+    "UP",   # upgrades old Python patterns to modern syntax
+    "SIM",  # suggests simpler ways to write the same code
+]
