@@ -31,6 +31,8 @@ def fake_season(year: int, n: int = 6000, seed: int = 0) -> pd.DataFrame:
             "pitch_type": pitch_type,
             "description": rng.choice(["ball", "called_strike", "swinging_strike"], n),
             "delta_run_exp": run_value,
+            "balls": rng.integers(0, 4, n),
+            "strikes": rng.integers(0, 3, n),
             "release_speed": speed,
             "release_spin_rate": rng.normal(2300, 150, n),
             "spin_axis": rng.uniform(150, 250, n),
@@ -126,3 +128,55 @@ def test_saved_model_predicts_the_same(
     np.testing.assert_array_equal(
         stuff.predict(model, seasons[1]), stuff.predict(loaded, seasons[1])
     )
+
+
+def test_v2_target_is_the_average_for_that_outcome_and_count() -> None:
+    reference = pd.DataFrame(
+        {
+            "description": ["foul", "foul", "ball", "blocked_ball", "foul"],
+            "balls": [0, 0, 0, 0, 1],
+            "strikes": [0, 0, 0, 0, 1],
+            "delta_run_exp": [-0.02, -0.06, 0.03, 0.05, -0.10],
+        }
+    )
+    new = pd.DataFrame(
+        {
+            # same count; merged with ball; count never seen; outcome never seen
+            "description": ["foul", "blocked_ball", "foul", "pitchout"],
+            "balls": [0, 0, 3, 0],
+            "strikes": [0, 0, 2, 0],
+            "delta_run_exp": [9.0, 9.0, 9.0, 9.0],  # must be ignored
+        },
+        index=[7, 3, 5, 1],
+    )
+    out = stuff.outcome_average(reference, new)
+    assert list(out.index) == [7, 3, 5, 1]
+    assert out.tolist() == pytest.approx([-0.04, 0.04, -0.06, -0.02])
+
+
+def test_v2_never_learns_from_the_held_back_days(
+    seasons: tuple[pd.DataFrame, pd.DataFrame], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    references = []
+    original = stuff.outcome_average
+
+    def spy(reference: pd.DataFrame, df: pd.DataFrame) -> pd.Series:
+        references.append(reference["game_date"].max())
+        return original(reference, df)
+
+    monkeypatch.setattr(stuff, "outcome_average", spy)
+    stuff.train(seasons[0], max_trees=5, version="v2")
+    cutoff = seasons[0]["game_date"].max() - pd.Timedelta(days=30)
+    assert len(references) == 2
+    assert max(references) <= cutoff
+
+
+def test_versions_differ_and_unknown_ones_are_refused(
+    seasons: tuple[pd.DataFrame, pd.DataFrame], model: stuff.StuffModel
+) -> None:
+    v2 = stuff.train(seasons[0], max_trees=300, version="v2")
+    assert not np.array_equal(
+        stuff.predict(model, seasons[1]), stuff.predict(v2, seasons[1])
+    )
+    with pytest.raises(ValueError, match="version"):
+        stuff.train(seasons[0], version="v3")

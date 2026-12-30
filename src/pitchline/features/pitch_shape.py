@@ -39,6 +39,7 @@ FEATURES = RAW + DIFFS
 LOAD_SQL = f"""
     SELECT CAST(game_date AS DATE) AS game_date, game_pk, at_bat_number, pitch_number,
            pitcher, player_name, p_throws, pitch_type, description, delta_run_exp,
+           balls, strikes,
            {", ".join(RAW)}
     FROM pitches
     WHERE year(CAST(game_date AS DATE)) BETWEEN $first AND $last

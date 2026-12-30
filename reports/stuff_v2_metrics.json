@@ -1,0 +1,23 @@
+{
+  "version": "v2",
+  "train_season": 2024,
+  "test_season": 2025,
+  "n_train": 704241,
+  "n_test": 705769,
+  "best_iteration": 76,
+  "rmse_model": 0.22204,
+  "rmse_league_average": 0.22208,
+  "rmse_pitch_type_average": 0.22208,
+  "pitch_types_graded": 1941,
+  "pitchers_graded": 478,
+  "corr_first_half_vs_second_half": 0.95,
+  "corr_pitch_type_stuff_vs_whiff_rate": 0.176,
+  "corr_pitch_type_stuff_vs_run_value_prevented": 0.081,
+  "corr_pitcher_stuff_vs_whiff_rate": 0.535,
+  "corr_pitcher_stuff_vs_run_value_prevented": 0.282,
+  "dropped_rows": {
+    "not_a_graded_pitch_type": 8457,
+    "missing_physics_or_target": 5514,
+    "likely_position_player": 446
+  }
+}
