@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from pitchline.ingest.checks import validate
+from pitchline.ingest.checks import quarantine_bad_pitches
 
 RAW_DIR = Path("data/raw/statcast")
 
@@ -66,7 +66,9 @@ def main() -> None:
     parser.add_argument("--end", required=True, help="last date, YYYY-MM-DD")
     args = parser.parse_args()
 
-    df = validate(fetch(args.start, args.end))
+    df = quarantine_bad_pitches(
+        fetch(args.start, args.end), label=f"{args.start}_to_{args.end}"
+    )
     paths = save(df)
     print(f"Saved {len(df):,} pitches across {len(paths)} game dates to {RAW_DIR}/")
 
