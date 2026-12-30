@@ -2,6 +2,7 @@
 
 Usage:
     uv run python -m pitchline.models train
+    uv run python -m pitchline.models train --version v2
     uv run python -m pitchline.models train --train-season 2024 --test-season 2025
 """
 
@@ -18,16 +19,17 @@ from pitchline.features.pitch_shape import build_features, load_pitches
 from pitchline.ingest.load import DB_PATH
 from pitchline.models import stuff
 
-MODEL_PATH = Path("artifacts/stuff_v1.joblib")
-METRICS_PATH = Path("reports/stuff_v1_metrics.json")
+MODEL_DIR = Path("artifacts")
+METRICS_DIR = Path("reports")
 
 
 def run_training(
     con: duckdb.DuckDBPyConnection,
     train_season: int,
     test_season: int,
-    model_path: Path = MODEL_PATH,
-    metrics_path: Path = METRICS_PATH,
+    version: str = "v1",
+    model_dir: Path = MODEL_DIR,
+    metrics_dir: Path = METRICS_DIR,
 ) -> dict[str, object]:
     if test_season <= train_season:
         raise ValueError("the test season must come after the training season")
@@ -36,15 +38,17 @@ def run_training(
     train_df = features[features["season"] == train_season]
     test_df = features[features["season"] == test_season]
 
-    model = stuff.train(train_df)
+    model = stuff.train(train_df, version=version)
     metrics: dict[str, object] = {
+        "version": version,
         "train_season": train_season,
         "test_season": test_season,
         **stuff.evaluate(model, train_df, test_df),
         "dropped_rows": dropped,
     }
 
-    stuff.save(model, model_path)
+    stuff.save(model, model_dir / f"stuff_{version}.joblib")
+    metrics_path = metrics_dir / f"stuff_{version}_metrics.json"
     metrics_path.parent.mkdir(parents=True, exist_ok=True)
     metrics_path.write_text(json.dumps(metrics, indent=2) + "\n")
 
@@ -70,11 +74,12 @@ def main() -> None:
     t = sub.add_parser("train", help="train on one season, test on a later one")
     t.add_argument("--train-season", type=int, default=2024)
     t.add_argument("--test-season", type=int, default=2025)
+    t.add_argument("--version", choices=stuff.VERSIONS, default="v1")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     con = duckdb.connect(str(DB_PATH), read_only=True)
-    run_training(con, args.train_season, args.test_season)
+    run_training(con, args.train_season, args.test_season, args.version)
 
 
 if __name__ == "__main__":

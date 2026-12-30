@@ -5,6 +5,12 @@ the batter) from pitch shape alone. 'to_stuff_plus' turns that prediction into a
 100-centered scale: 100 is league average, higher is better for the pitcher, and
 every 10 points is one standard deviation. The scale is fixed by the training
 season, so a later season is graded on the same curve.
+
+Two versions differ only in what the model learns from:
+- v1 learns from each pitch's actual run value.
+- v2 learns from the average run value of the pitch's outcome in that count, which
+  removes the luck of where a ball in play lands.
+Both are evaluated against the actual run values.
 """
 
 from __future__ import annotations
@@ -22,6 +28,16 @@ from pitchline.features.pitch_shape import FEATURES
 
 TARGET = "delta_run_exp"
 WHIFFS = ("swinging_strike", "swinging_strike_blocked")
+VERSIONS = ("v1", "v2")
+# Descriptions that mean the same thing for a pitch's value, merged for v2
+SAME_OUTCOME = {
+    "blocked_ball": "ball",
+    "swinging_strike_blocked": "swinging_strike",
+    "foul_tip": "swinging_strike",
+    "missed_bunt": "swinging_strike",
+    "foul_bunt": "foul",
+    "bunt_foul_tip": "foul",
+}
 PARAMS: dict[str, Any] = {
     "learning_rate": 0.05,
     "num_leaves": 63,
@@ -45,20 +61,31 @@ class StuffModel:
 
 
 def train(
-    df: pd.DataFrame, seed: int = 42, valid_days: int = 30, max_trees: int = 2000
+    df: pd.DataFrame,
+    seed: int = 42,
+    valid_days: int = 30,
+    max_trees: int = 2000,
+    version: str = "v1",
 ) -> StuffModel:
     """Fit on 'df', holding back its last 'valid_days' days for early stopping."""
+    if version not in VERSIONS:
+        raise ValueError(f"version must be one of {VERSIONS}, got {version!r}")
     df = df.sort_values("game_date")
     dates = pd.to_datetime(df["game_date"])
     cutoff = dates.max() - pd.Timedelta(days=valid_days)
     fit, valid = df[dates <= cutoff], df[dates > cutoff]
+    fit_target, valid_target = fit[TARGET], valid[TARGET]
+    if version == "v2":
+        # Averages come from 'fit' only, so the held-back days stay unseen
+        fit_target = outcome_average(fit, fit)
+        valid_target = outcome_average(fit, valid)
 
     regressor = lgb.LGBMRegressor(n_estimators=max_trees, random_state=seed, **PARAMS)
     regressor.fit(
         fit[FEATURES],
-        fit[TARGET],
+        fit_target,
         eval_X=valid[FEATURES],
-        eval_y=valid[TARGET],
+        eval_y=valid_target,
         callbacks=[lgb.early_stopping(100, verbose=False)],
     )
     preds = regressor.predict(df[FEATURES])
@@ -68,6 +95,24 @@ def train(
         scale=float(np.std(preds)),
         best_iteration=int(regressor.best_iteration_ or max_trees),
     )
+
+
+def outcome_average(reference: pd.DataFrame, df: pd.DataFrame) -> pd.Series:
+    """Average run value of each pitch's outcome in its count, learned from 'reference'.
+
+    A count and outcome never seen in 'reference' gets that outcome's average over
+    all counts, and an outcome never seen at all gets the overall average.
+    """
+    keys = ["balls", "strikes", "outcome"]
+    ref = reference.assign(outcome=reference["description"].replace(SAME_OUTCOME))
+    outcome = df["description"].replace(SAME_OUTCOME)
+
+    by_count = ref.groupby(keys)[TARGET].mean().rename("average").reset_index()
+    looked_up = df[["balls", "strikes"]].assign(outcome=outcome)
+    average = looked_up.merge(by_count, on=keys, how="left")["average"]
+    average.index = df.index
+    by_outcome = outcome.map(ref.groupby("outcome")[TARGET].mean())
+    return average.fillna(by_outcome).fillna(ref[TARGET].mean())
 
 
 def predict(model: StuffModel, df: pd.DataFrame) -> np.ndarray:
