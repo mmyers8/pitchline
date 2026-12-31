@@ -1,0 +1,14 @@
+{
+  "train_season": 2024,
+  "test_season": 2025,
+  "pairs": 1461,
+  "pairs_small": 333,
+  "rmse_pooled": 0.0629,
+  "rmse_pooled_small": 0.0748,
+  "rmse_raw": 0.0927,
+  "rmse_raw_small": 0.1513,
+  "rmse_league": 0.0746,
+  "rmse_league_small": 0.0776,
+  "max_r_hat": 1.0057,
+  "divergences": 0
+}
